@@ -37,4 +37,5 @@ Aplicação web desenvolvida com **Java e Spring Boot** para registrar, pesquisa
 ---
 
 ## 📸 System Preview / Prévia do Sistema
-![Movie Diary Preview](preview.png)
+![Movie Diary Preview](Preview.jpg)
+
