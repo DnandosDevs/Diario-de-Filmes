@@ -1,0 +1,154 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <title>Meus Filmes & Avaliações</title>
+    <style>
+        body { font-family: 'Segoe UI', Tahoma, sans-serif; background: #121212; color: #f5f5f5; max-width: 700px; margin: 40px auto; padding: 20px; }
+        h1 { color: #f5c518; text-align: center; }
+        .card { background: #1e1e1e; padding: 20px; border-radius: 10px; margin-bottom: 25px; box-shadow: 0 4px 10px rgba(0,0,0,0.5); }
+        label { display: block; margin-top: 12px; font-weight: bold; }
+        input { width: 100%; padding: 10px; margin-top: 5px; border-radius: 5px; border: 1px solid #333; background: #2c2c2c; color: white; box-sizing: border-box; }
+        .preview-box { display: flex; align-items: center; gap: 15px; margin-top: 15px; background: #262626; padding: 10px; border-radius: 8px; }
+        .preview-box img { width: 70px; height: 105px; object-fit: cover; border-radius: 5px; background: #333; }
+        .estrelas { display: flex; gap: 6px; margin-top: 8px; flex-wrap: wrap; }
+        .estrela-btn { background: #2c2c2c; border: 1px solid #444; color: #888; padding: 8px 12px; border-radius: 6px; cursor: pointer; font-weight: bold; }
+        .estrela-btn.ativa { background: #f5c518; color: #121212; border-color: #f5c518; }
+        button.salvar { width: 100%; margin-top: 20px; padding: 12px; background: #f5c518; color: #121212; border: none; border-radius: 6px; font-size: 16px; font-weight: bold; cursor: pointer; }
+        button.salvar:hover { background: #e2b616; }
+        .filme-item { display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid #333; padding: 14px 0; }
+        .filme-info { display: flex; align-items: center; gap: 15px; }
+        .filme-info img { width: 50px; height: 75px; object-fit: cover; border-radius: 4px; background: #333; }
+        .nota-media { font-size: 18px; font-weight: bold; color: #f5c518; }
+        .votos { font-size: 12px; color: #aaa; }
+    </style>
+</head>
+<body>
+
+    <h1>🎬 Diário de Filmes</h1>
+
+    <div class="card">
+        <h3>Registrar Filme Assistido</h3>
+        <label>Seu Nome (Usuário):</label>
+        <input type="text" id="usuario" placeholder="Ex: Gomes" required>
+
+        <label>Nome do Filme:</label>
+        <input type="text" id="titulo" placeholder="Digite o nome do filme..." oninput="buscarCapa()" required>
+
+        <div class="preview-box" id="preview-box" style="display: none;">
+            <img id="preview-img" src="" alt="Capa do Filme">
+            <div>
+                <strong id="preview-titulo"></strong><br>
+                <span class="votos">Capa encontrada no TMDB</span>
+            </div>
+        </div>
+
+        <label>Sua Nota (0 a 10): <span id="nota-texto" style="color:#f5c518;">10</span> ★</label>
+        <div class="estrelas" id="container-estrelas"></div>
+
+        <button class="salvar" onclick="enviarAvaliacao()">Salvar Avaliação</button>
+    </div>
+
+    <div class="card">
+        <h3>Ranking & Média dos Usuários</h3>
+        <div id="lista-filmes">Nenhum filme avaliado ainda.</div>
+    </div>
+
+    <script>
+        let notaSelecionada = 10;
+        let capaAtualUrl = "";
+        let timerBusca;
+
+        const container = document.getElementById('container-estrelas');
+        for (let i = 0; i <= 10; i++) {
+            const btn = document.createElement('button');
+            btn.type = 'button';
+            btn.className = 'estrela-btn' + (i <= notaSelecionada ? ' ativa' : '');
+            btn.innerText = i + ' ★';
+            btn.onclick = () => selecionarNota(i);
+            container.appendChild(btn);
+        }
+
+        function selecionarNota(nota) {
+            notaSelecionada = nota;
+            document.getElementById('nota-texto').innerText = nota;
+            document.querySelectorAll('.estrela-btn').forEach((btn, index) => {
+                btn.classList.toggle('ativa', index <= nota);
+            });
+        }
+
+        function buscarCapa() {
+            clearTimeout(timerBusca);
+            const query = document.getElementById('titulo').value.trim();
+
+            if (query.length < 2) {
+                document.getElementById('preview-box').style.display = 'none';
+                capaAtualUrl = "";
+                return;
+            }
+
+            timerBusca = setTimeout(async () => {
+                const res = await fetch(`/api/filmes/buscar-capa?titulo=${encodeURIComponent(query)}`);
+                const dados = await res.json();
+
+                if (dados.posterUrl) {
+                    capaAtualUrl = dados.posterUrl;
+                    document.getElementById('preview-img').src = capaAtualUrl;
+                    document.getElementById('preview-titulo').innerText = query;
+                    document.getElementById('preview-box').style.display = 'flex';
+                } else {
+                    document.getElementById('preview-box').style.display = 'none';
+                    capaAtualUrl = "";
+                }
+            }, 500);
+        }
+
+        async function enviarAvaliacao() {
+            const usuario = document.getElementById('usuario').value;
+            const titulo = document.getElementById('titulo').value;
+
+            if (!usuario || !titulo) {
+                alert('Preencha seu nome e o nome do filme!');
+                return;
+            }
+
+            await fetch('/api/filmes', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ usuario, titulo, nota: notaSelecionada, posterUrl: capaAtualUrl })
+            });
+
+            document.getElementById('titulo').value = '';
+            document.getElementById('preview-box').style.display = 'none';
+            capaAtualUrl = "";
+            carregarFilmes();
+        }
+
+        async function carregarFilmes() {
+            const resposta = await fetch('/api/filmes');
+            const filmes = await resposta.json();
+            const lista = document.getElementById('lista-filmes');
+
+            if (filmes.length === 0) {
+                lista.innerHTML = 'Nenhum filme avaliado ainda.';
+                return;
+            }
+
+            lista.innerHTML = filmes.map(f => `
+                <div class="filme-item">
+                    <div class="filme-info">
+                        ${f.posterUrl ? `<img src="${f.posterUrl}" alt="Capa">` : ''}
+                        <div>
+                            <strong>${f.titulo}</strong><br>
+                            <span class="votos">${f.totalVotos} ${f.totalVotos === 1 ? 'avaliação' : 'avaliações'}</span>
+                        </div>
+                    </div>
+                    <div class="nota-media">★ ${f.media.toFixed(1)} / 10</div>
+                </div>
+            `).join('');
+        }
+
+        carregarFilmes();
+    </script>
+</body>
+</html>
